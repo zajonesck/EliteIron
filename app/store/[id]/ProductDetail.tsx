@@ -12,72 +12,48 @@ interface Props {
   product: PrintfulProductDetailFull;
 }
 
-function parseVariantName(productName: string, variantName: string) {
-  const stripped = variantName.startsWith(productName + ' - ')
-    ? variantName.slice(productName.length + 3)
-    : variantName;
-  const parts = stripped.split(' / ');
-  return {
-    size: parts[0]?.trim() || stripped,
-    color: parts[1]?.trim() || '',
-    label: stripped,
-  };
-}
-
 export default function ProductDetail({ product }: Props) {
   const { sync_product, sync_variants } = product;
   const { addItem, openCart } = useCart();
   const [added, setAdded] = useState(false);
 
-  const variants = sync_variants.filter(v => v.synced);
+  const synced = useMemo(() => sync_variants.filter(v => v.synced), [sync_variants]);
+  const variants = useMemo(() => synced.filter(v => v.availability_status === 'active'), [synced]);
+  const soldOut = variants.length === 0;
 
-  const parsed = useMemo(
-    () => variants.map(v => ({ ...v, parsed: parseVariantName(sync_product.name, v.name) })),
-    [variants, sync_product.name]
+  const sizes = useMemo(() => [...new Set(variants.map(v => v.size))], [variants]);
+  const colors = useMemo(() => [...new Set(variants.map(v => v.color))], [variants]);
+  // Printful's color for a one-color product is often just the blank fabric, so don't show it
+  const hasColors = useMemo(() => new Set(synced.map(v => v.color)).size > 1, [synced]);
+
+  const [selectedSize, setSelectedSize] = useState(variants[0]?.size ?? '');
+  const [selectedColor, setSelectedColor] = useState(variants[0]?.color ?? '');
+
+  const selectedVariant = useMemo(
+    () => variants.find(v => v.size === selectedSize && v.color === selectedColor) ?? null,
+    [variants, selectedSize, selectedColor]
   );
 
-  const sizes = useMemo(() => [...new Set(parsed.map(v => v.parsed.size))], [parsed]);
-  const colors = useMemo(() => [...new Set(parsed.map(v => v.parsed.color).filter(Boolean))], [parsed]);
-  const hasColors = colors.length > 0;
+  const availableSizesForColor = useMemo(
+    () => new Set(variants.filter(v => v.color === selectedColor).map(v => v.size)),
+    [variants, selectedColor]
+  );
 
-  const [selectedSize, setSelectedSize] = useState(sizes[0] ?? '');
-  const [selectedColor, setSelectedColor] = useState(colors[0] ?? '');
-
-  const selectedVariant = useMemo(() => {
-    return parsed.find(v =>
-      v.parsed.size === selectedSize &&
-      (!hasColors || v.parsed.color === selectedColor)
-    ) ?? null;
-  }, [parsed, selectedSize, selectedColor, hasColors]);
-
-  // Available sizes for selected color (and vice versa)
-  const availableSizesForColor = useMemo(() => {
-    if (!hasColors) return new Set(sizes);
-    return new Set(parsed.filter(v => v.parsed.color === selectedColor).map(v => v.parsed.size));
-  }, [parsed, selectedColor, hasColors, sizes]);
-
-  const availableColorsForSize = useMemo(() => {
-    if (!hasColors) return new Set<string>();
-    return new Set(parsed.filter(v => v.parsed.size === selectedSize).map(v => v.parsed.color));
-  }, [parsed, selectedSize, hasColors]);
-
-  // Preview image: use selected variant's preview file, or fall back to product thumbnail
+  // Preview image: use the selected variant's (or color's) preview file, or fall back to product thumbnail
   const previewImage = useMemo(() => {
     const override = getProductImageOverride(sync_product.name);
     if (override) return override;
-    if (selectedVariant?.files) {
-      const preview = selectedVariant.files.find(f => f.type === 'preview');
-      if (preview?.preview_url) return preview.preview_url;
-    }
-    return sync_product.thumbnail_url;
-  }, [selectedVariant, sync_product]);
+    const shown = selectedVariant ?? variants.find(v => v.color === selectedColor);
+    const preview = shown?.files?.find(f => f.type === 'preview');
+    return preview?.preview_url ?? sync_product.thumbnail_url;
+  }, [selectedVariant, variants, selectedColor, sync_product]);
 
   function handleAddToCart() {
     if (!selectedVariant) return;
     addItem({
       variantId: selectedVariant.id,
       productId: sync_product.id,
-      name: `${sync_product.name} — ${selectedVariant.parsed.label}`,
+      name: `${sync_product.name} — ${selectedVariant.size}${hasColors ? ` / ${selectedVariant.color}` : ''}`,
       price: parseFloat(selectedVariant.retail_price),
       thumbnail: previewImage,
     });
@@ -120,46 +96,37 @@ export default function ProductDetail({ product }: Props) {
             <div className="text-[#C41E1E] font-black text-2xl mb-6">
               {selectedVariant
                 ? `$${parseFloat(selectedVariant.retail_price).toFixed(2)}`
-                : `From $${Math.min(...variants.map(v => parseFloat(v.retail_price))).toFixed(2)}`}
+                : `From $${Math.min(...synced.map(v => parseFloat(v.retail_price))).toFixed(2)}`}
             </div>
 
             <div className="w-12 h-px bg-[#C41E1E] mb-8" />
 
             {/* Color selector */}
-            {hasColors && (
+            {hasColors && !soldOut && (
               <div className="mb-6">
                 <p className="text-gray-400 text-xs uppercase tracking-widest font-bold mb-3">
                   Color: <span className="text-white">{selectedColor}</span>
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {colors.map(color => {
-                    const available = availableColorsForSize.has(color);
-                    return (
-                      <button
-                        key={color}
-                        onClick={() => {
-                          setSelectedColor(color);
-                          // If current size isn't available for new color, pick first available
-                          const sizesForColor = new Set(
-                            parsed.filter(v => v.parsed.color === color).map(v => v.parsed.size)
-                          );
-                          if (!sizesForColor.has(selectedSize)) {
-                            setSelectedSize([...sizesForColor][0] ?? '');
-                          }
-                        }}
-                        disabled={!available}
-                        className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider border transition-colors ${
-                          selectedColor === color
-                            ? 'bg-[#C41E1E] border-[#C41E1E] text-white'
-                            : available
-                            ? 'border-white/20 text-gray-300 hover:border-white/50 hover:text-white'
-                            : 'border-white/5 text-gray-700 cursor-not-allowed'
-                        }`}
-                      >
-                        {color}
-                      </button>
-                    );
-                  })}
+                  {colors.map(color => (
+                    <button
+                      key={color}
+                      onClick={() => {
+                        setSelectedColor(color);
+                        // If the current size isn't available in this color, make the buyer choose again
+                        if (!variants.some(v => v.color === color && v.size === selectedSize)) {
+                          setSelectedSize('');
+                        }
+                      }}
+                      className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider border transition-colors ${
+                        selectedColor === color
+                          ? 'bg-[#C41E1E] border-[#C41E1E] text-white'
+                          : 'border-white/20 text-gray-300 hover:border-white/50 hover:text-white'
+                      }`}
+                    >
+                      {color}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -168,7 +135,7 @@ export default function ProductDetail({ product }: Props) {
             {sizes.length > 0 && (
               <div className="mb-8">
                 <p className="text-gray-400 text-xs uppercase tracking-widest font-bold mb-3">
-                  Size: <span className="text-white">{selectedSize}</span>
+                  Size: <span className="text-white">{selectedSize || 'Choose a size'}</span>
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {sizes.map(size => {
@@ -178,7 +145,7 @@ export default function ProductDetail({ product }: Props) {
                         key={size}
                         onClick={() => available && setSelectedSize(size)}
                         disabled={!available}
-                        className={`w-14 py-2 text-xs font-bold uppercase tracking-wider border transition-colors ${
+                        className={`min-w-14 px-3 py-2 text-xs font-bold uppercase tracking-wider border transition-colors ${
                           selectedSize === size
                             ? 'bg-[#C41E1E] border-[#C41E1E] text-white'
                             : available
@@ -213,7 +180,7 @@ export default function ProductDetail({ product }: Props) {
               ) : (
                 <>
                   <ShoppingBag size={16} />
-                  Add to Cart
+                  {soldOut ? 'Sold Out' : 'Add to Cart'}
                 </>
               )}
             </button>

@@ -15,6 +15,10 @@ export interface PrintfulSyncVariant {
   external_id: string;
   name: string;
   synced: boolean;
+  size: string;
+  color: string;
+  // 'active' can be made; anything else is out of stock or discontinued
+  availability_status: string;
   variant_id: number;
   retail_price: string;
   currency: string;
@@ -151,7 +155,8 @@ export async function priceCartItems(
 
       const res = await fetch(`${PRINTFUL_API}/sync/variant/${variantId}`, {
         headers: { Authorization: `Bearer ${token}` },
-        next: { revalidate: 300 },
+        // Product pages can show an old cached copy, so always check stock and price live here
+        cache: 'no-store',
       });
       if (!res.ok) throw new Error('An item in your cart is no longer available');
 
@@ -160,6 +165,9 @@ export async function priceCartItems(
       const price = parseFloat(variant?.retail_price);
       if (!variant || variant.is_ignored || isNaN(price) || price <= 0) {
         throw new Error('An item in your cart is no longer available');
+      }
+      if (variant.availability_status !== 'active') {
+        throw new Error(`${variant.name} is out of stock. Please remove it from your cart.`);
       }
 
       return {
