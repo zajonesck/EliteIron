@@ -20,7 +20,7 @@ export default function Footer() {
               />
             </div>
             <p className="text-gray-500 text-sm leading-relaxed mb-6">
-              Where Champions Are Built. Suwanee, Georgia's premier strength and performance training facility.
+              Where Champions Are Built. Suwanee, Georgia&apos;s premier strength and performance training facility.
             </p>
             <div className="flex gap-4">
               <a

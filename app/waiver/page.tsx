@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { CheckSquare, Square, AlertTriangle, CheckCircle } from 'lucide-react';
 import BarbellSpinner from '../components/BarbellSpinner';
 
@@ -144,9 +145,9 @@ export default function WaiverPage() {
           <p className="text-gray-400 leading-relaxed mb-8">
             Your signed liability waiver has been received and sent to Elite Iron Sports Performance. Welcome — you&apos;re all set.
           </p>
-          <a href="/" className="inline-flex items-center justify-center bg-[#C41E1E] hover:bg-[#E02020] text-white font-bold text-sm tracking-[0.15em] uppercase px-8 py-4 transition-colors">
+          <Link href="/" className="inline-flex items-center justify-center bg-[#C41E1E] hover:bg-[#E02020] text-white font-bold text-sm tracking-[0.15em] uppercase px-8 py-4 transition-colors">
             Back to Home
-          </a>
+          </Link>
         </div>
       </main>
     );

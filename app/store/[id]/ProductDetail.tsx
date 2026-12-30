@@ -14,7 +14,7 @@ interface Props {
 
 export default function ProductDetail({ product }: Props) {
   const { sync_product, sync_variants } = product;
-  const { addItem, openCart } = useCart();
+  const { addItem } = useCart();
   const [added, setAdded] = useState(false);
 
   const synced = useMemo(() => sync_variants.filter(v => v.synced), [sync_variants]);

@@ -23,7 +23,7 @@ export default function PrivacyPage() {
           <div>
             <h2 className="text-white font-black text-lg uppercase tracking-wide mb-4">Overview</h2>
             <p>
-              Elite Iron Sports Performance ("Elite Iron", "we", "us", or "our") is committed to protecting your privacy.
+              Elite Iron Sports Performance (&quot;Elite Iron&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) is committed to protecting your privacy.
               This policy explains what information we collect when you use our website at{' '}
               <span className="text-white">elite-iron.vercel.app</span>, how we use it, and your rights regarding that information.
             </p>
