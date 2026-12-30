@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
+import { escapeHtmlDeep } from '@/lib/escapeHtml';
 
 export async function POST(req: NextRequest) {
   const resend = new Resend(process.env.RESEND_API_KEY);
   const body = await req.json();
-  const { participantType, clauses, adult, minorData } = body;
+  const { participantType, clauses, adult, minorData } = escapeHtmlDeep(body);
 
   const clauseLines = clauses
     .map((c: { text: string; agreed: boolean }) => `✓ ${c.text}`)
@@ -14,7 +15,8 @@ export async function POST(req: NextRequest) {
   let subject = '';
 
   if (participantType === 'adult') {
-    subject = `Waiver Signed — ${adult.firstName} ${adult.lastName}`;
+    // Subjects are plain text, so they use the unescaped values.
+    subject = `Waiver Signed — ${body.adult.firstName} ${body.adult.lastName}`;
     participantInfo = `
       <tr><td style="color:#888;padding:4px 0;width:160px;">Name</td><td style="color:#fff;">${adult.firstName} ${adult.lastName}</td></tr>
       <tr><td style="color:#888;padding:4px 0;">Email</td><td style="color:#fff;">${adult.email}</td></tr>
@@ -26,7 +28,8 @@ export async function POST(req: NextRequest) {
   } else {
     const { minors, minorAddress, parentEmail, minorEmergency, parent } = minorData;
     const minorNames = minors.map((m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`).join(', ');
-    subject = `Waiver Signed (Minor) — ${minorNames} (Guardian: ${parent.firstName} ${parent.lastName})`;
+    const rawMinorNames = body.minorData.minors.map((m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`).join(', ');
+    subject = `Waiver Signed (Minor) — ${rawMinorNames} (Guardian: ${body.minorData.parent.firstName} ${body.minorData.parent.lastName})`;
     participantInfo = `
       <tr><td style="color:#888;padding:4px 0;width:160px;">Minor(s)</td><td style="color:#fff;">${minorNames}</td></tr>
       <tr><td style="color:#888;padding:4px 0;">Address</td><td style="color:#fff;">${minorAddress.address1}${minorAddress.address2 ? ', ' + minorAddress.address2 : ''}, ${minorAddress.city}, ${minorAddress.state} ${minorAddress.zip}</td></tr>
@@ -66,12 +69,14 @@ export async function POST(req: NextRequest) {
 `;
 
   try {
-    await resend.emails.send({
+    // Resend reports rejected emails in the result instead of throwing
+    const { error } = await resend.emails.send({
       from: 'Elite Iron <noreply@eliteironsp.com>',
       to: 'eliteironsp@gmail.com',
       subject,
       html,
     });
+    if (error) throw new Error(error.message);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Waiver email error:', err);

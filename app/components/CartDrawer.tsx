@@ -22,6 +22,8 @@ export default function CartDrawer() {
   const [{ isPending }] = usePayPalScriptReducer();
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [orderError, setOrderError] = useState('');
+  // PayPal order ID of a payment that needs following up by hand
+  const [unresolvedOrder, setUnresolvedOrder] = useState('');
   const [step, setStep] = useState<'cart' | 'checkout'>('cart');
   const [address, setAddress] = useState<ShippingAddress>(EMPTY_ADDRESS);
   const [rates, setRates] = useState<Rates | null>(null);
@@ -44,6 +46,7 @@ export default function CartDrawer() {
     closeCart();
     setOrderSuccess(false);
     setOrderError('');
+    setUnresolvedOrder('');
     setRates(null);
     setRatesError('');
     setStep('cart');
@@ -138,6 +141,20 @@ export default function CartDrawer() {
               >
                 Continue Shopping
               </button>
+            </div>
+          ) : unresolvedOrder ? (
+            <div role="alert" className="flex-1 flex flex-col items-center justify-center px-6 py-4 text-center gap-4">
+              <h3 className="text-white font-black text-xl uppercase">Please Don&apos;t Pay Again</h3>
+              <p className="text-gray-400 text-sm">
+                Your payment was submitted, but we couldn&apos;t finish placing your order automatically.
+                Contact us with the reference below and we&apos;ll sort it out.
+              </p>
+              <p className="text-white text-sm font-bold break-all">Reference: {unresolvedOrder}</p>
+              <p className="text-gray-400 text-sm">
+                <a href="mailto:eliteironsp@gmail.com" className="text-white underline">eliteironsp@gmail.com</a>
+                <br />
+                <a href="tel:7707145957" className="text-white underline">770-714-5957</a>
+              </p>
             </div>
           ) : items.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center px-6 py-4 text-center gap-3">
@@ -325,37 +342,49 @@ export default function CartDrawer() {
                   {isPending ? (
                     <div className="h-12 bg-zinc-800 animate-pulse rounded" />
                   ) : (
-                    <PayPalButtons
-                      style={{ layout: 'vertical', color: 'black', label: 'pay', height: 45 }}
-                      createOrder={async () => {
-                        const res = await fetch('/api/paypal/create-order', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ items, address }),
-                        });
-                        const data = await res.json();
-                        if (!res.ok) throw new Error(data.error ?? 'Failed to create order');
-                        return data.orderId;
-                      }}
-                      onApprove={async (data) => {
-                        setOrderError('');
-                        const res = await fetch('/api/paypal/capture-order', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ orderId: data.orderID, cartItems: items }),
-                        });
-                        const result = await res.json();
-                        if (result.success) {
-                          clearCart();
-                          setOrderSuccess(true);
-                        } else {
-                          setOrderError(result.error ?? 'Payment failed. Please try again.');
-                        }
-                      }}
-                      onError={() => {
-                        setOrderError('PayPal encountered an error. Please try again.');
-                      }}
-                    />
+                    // PayPal's card form uses dark text on a transparent background
+                    <div className="bg-white p-4">
+                      <PayPalButtons
+                        style={{ layout: 'vertical', color: 'black', label: 'pay', height: 45 }}
+                        createOrder={async () => {
+                          const res = await fetch('/api/paypal/create-order', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ items, address }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) throw new Error(data.error ?? 'Failed to create order');
+                          return data.orderId;
+                        }}
+                        onApprove={async (data) => {
+                          setOrderError('');
+                          let result;
+                          try {
+                            const res = await fetch('/api/paypal/capture-order', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ orderId: data.orderID }),
+                            });
+                            result = await res.json();
+                          } catch {
+                            // No readable answer, so the payment may have gone through
+                            result = { needsAttention: true };
+                          }
+                          if (result.success) {
+                            clearCart();
+                            setOrderSuccess(true);
+                          } else if (result.needsAttention) {
+                            clearCart();
+                            setUnresolvedOrder(data.orderID);
+                          } else {
+                            setOrderError(result.error ?? 'Payment failed. Please try again.');
+                          }
+                        }}
+                        onError={() => {
+                          setOrderError('PayPal encountered an error. Please try again.');
+                        }}
+                      />
+                    </div>
                   )}
                 </>
               )}

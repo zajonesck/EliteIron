@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
+import { escapeHtmlDeep } from '@/lib/escapeHtml';
 
 export async function POST(req: NextRequest) {
   const resend = new Resend(process.env.RESEND_API_KEY);
-  const { firstName, lastName, email, phone, heardAbout, message, services } = await req.json();
+  const body = await req.json();
+  const { firstName, lastName, email, phone, heardAbout, message, services } = escapeHtmlDeep(body);
 
   const html = `
 <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; background: #111; color: #eee; padding: 32px; border-radius: 8px;">
@@ -33,13 +35,15 @@ export async function POST(req: NextRequest) {
 `;
 
   try {
-    await resend.emails.send({
+    // Resend reports rejected emails in the result instead of throwing
+    const { error } = await resend.emails.send({
       from: 'Elite Iron <noreply@eliteironsp.com>',
       to: 'townsendtrainingsystems@gmail.com',
-      replyTo: email,
-      subject: `New Message — ${firstName} ${lastName}`,
+      replyTo: body.email,
+      subject: `New Message — ${body.firstName} ${body.lastName}`,
       html,
     });
+    if (error) throw new Error(error.message);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Contact email error:', err);

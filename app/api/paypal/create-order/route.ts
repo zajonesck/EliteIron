@@ -1,28 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { CartItem } from '@/lib/cart';
-import { getPrintfulRates } from '@/lib/printful';
+import { getPrintfulRates, priceCartItems } from '@/lib/printful';
 import type { ShippingAddress } from '@/lib/printful';
-
-const PAYPAL_BASE = process.env.PAYPAL_MODE === 'live'
-  ? 'https://api-m.paypal.com'
-  : 'https://api-m.sandbox.paypal.com';
-
-async function getPayPalToken(): Promise<string> {
-  const clientId = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID!;
-  const secret = process.env.PAYPAL_CLIENT_SECRET!;
-
-  const res = await fetch(`${PAYPAL_BASE}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials',
-  });
-
-  const data = await res.json();
-  return data.access_token;
-}
+import { PAYPAL_BASE, getPayPalToken, signOrder } from '@/lib/paypal';
 
 export async function POST(req: NextRequest) {
   try {
@@ -32,11 +12,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Shipping address is required' }, { status: 400 });
     }
 
-    // Always fetch authoritative rates server-side — never trust frontend amounts
-    const { shipping, tax, shippingLabel } = await getPrintfulRates(items, address);
+    // Always fetch authoritative prices and rates server-side — never trust frontend amounts.
+    // Only variantId and quantity are taken from the browser.
+    const priced = await priceCartItems(items);
+    const { shipping, tax, shippingLabel } = await getPrintfulRates(priced, address);
 
-    const itemTotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const itemTotal = priced.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const grandTotal = itemTotal + shipping + tax;
+
+    // The sku carries the Printful sync variant ID. capture-order reads the
+    // items back from PayPal, so what ships is exactly what was paid for.
+    const orderItems = priced.map(i => ({
+      name: i.name.slice(0, 127),
+      sku: String(i.variantId),
+      quantity: String(i.quantity),
+      unit_amount: { currency_code: 'USD', value: i.price.toFixed(2) },
+    }));
 
     const token = await getPayPalToken();
 
@@ -50,6 +41,12 @@ export async function POST(req: NextRequest) {
         intent: 'CAPTURE',
         purchase_units: [
           {
+            custom_id: signOrder({
+              items: orderItems,
+              currency: 'USD',
+              total: grandTotal.toFixed(2),
+              countryCode: address.country_code,
+            }),
             amount: {
               currency_code: 'USD',
               value: grandTotal.toFixed(2),
@@ -59,11 +56,7 @@ export async function POST(req: NextRequest) {
                 tax_total:  { currency_code: 'USD', value: tax.toFixed(2) },
               },
             },
-            items: items.map(i => ({
-              name: i.name,
-              quantity: String(i.quantity),
-              unit_amount: { currency_code: 'USD', value: i.price.toFixed(2) },
-            })),
+            items: orderItems,
             shipping: {
               name: { full_name: address.name },
               address: {
@@ -85,7 +78,8 @@ export async function POST(req: NextRequest) {
     const data = await res.json();
 
     if (!res.ok) {
-      return NextResponse.json({ error: data }, { status: res.status });
+      console.error('PayPal create order error:', data);
+      return NextResponse.json({ error: 'Could not create PayPal order' }, { status: res.status });
     }
 
     return NextResponse.json({ orderId: data.id, shipping, tax, shippingLabel, grandTotal });

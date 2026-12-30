@@ -118,6 +118,61 @@ export async function getProductById(id: string | number): Promise<PrintfulProdu
   return data.result;
 }
 
+export interface PricedItem {
+  variantId: number;
+  // Printful catalog variant ID — required by the shipping rates endpoint,
+  // which does not accept sync variant IDs.
+  catalogVariantId: number;
+  name: string;
+  quantity: number;
+  price: number;
+}
+
+const MAX_QTY_PER_ITEM = 50;
+
+// Resolve cart items against Printful so names and prices come from the store,
+// never from the browser. Throws if any variant is unknown, ignored, or unpriced.
+export async function priceCartItems(
+  items: Array<{ variantId: number; quantity: number }>
+): Promise<PricedItem[]> {
+  const token = process.env.PRINTFUL_API_TOKEN;
+  if (!token) throw new Error('PRINTFUL_API_TOKEN is not set');
+
+  if (!Array.isArray(items) || !items.length) throw new Error('Cart is empty');
+
+  return Promise.all(
+    items.map(async ({ variantId, quantity }) => {
+      if (!Number.isInteger(variantId) || variantId <= 0) {
+        throw new Error('Invalid item in cart');
+      }
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_ITEM) {
+        throw new Error('Invalid quantity in cart');
+      }
+
+      const res = await fetch(`${PRINTFUL_API}/sync/variant/${variantId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        next: { revalidate: 300 },
+      });
+      if (!res.ok) throw new Error('An item in your cart is no longer available');
+
+      const data = await res.json();
+      const variant = data.result?.sync_variant;
+      const price = parseFloat(variant?.retail_price);
+      if (!variant || variant.is_ignored || isNaN(price) || price <= 0) {
+        throw new Error('An item in your cart is no longer available');
+      }
+
+      return {
+        variantId,
+        catalogVariantId: variant.variant_id as number,
+        name: variant.name as string,
+        quantity,
+        price,
+      };
+    })
+  );
+}
+
 export interface ShippingAddress {
   name: string;
   address1: string;
@@ -134,7 +189,7 @@ export interface PrintfulRates {
 }
 
 export async function getPrintfulRates(
-  items: Array<{ variantId: number; quantity: number; price: number }>,
+  items: PricedItem[],
   address: ShippingAddress
 ): Promise<PrintfulRates> {
   const token = process.env.PRINTFUL_API_TOKEN;
@@ -156,7 +211,7 @@ export async function getPrintfulRates(
     },
     body: JSON.stringify({
       recipient,
-      items: items.map(i => ({ sync_variant_id: i.variantId, quantity: i.quantity })),
+      items: items.map(i => ({ variant_id: String(i.catalogVariantId), quantity: i.quantity })),
       currency: 'USD',
     }),
   });
@@ -208,7 +263,8 @@ export async function getPrintfulRates(
 
 export async function createPrintfulOrder(
   recipient: PrintfulRecipient,
-  items: PrintfulOrderItem[]
+  items: PrintfulOrderItem[],
+  externalId: string
 ): Promise<{ id: number; status: string }> {
   const token = process.env.PRINTFUL_API_TOKEN;
   if (!token) throw new Error('PRINTFUL_API_TOKEN is not set');
@@ -219,7 +275,8 @@ export async function createPrintfulOrder(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ recipient, items }),
+    // external_id ties the Printful order back to its PayPal payment
+    body: JSON.stringify({ external_id: externalId, recipient, items }),
   });
 
   if (!res.ok) {
@@ -230,6 +287,13 @@ export async function createPrintfulOrder(
   const data = await res.json();
   const order = data.result;
 
+  // Sandbox payments leave the order as an unconfirmed draft, so test purchases
+  // are never printed, shipped, or billed by Printful.
+  if (process.env.PAYPAL_MODE !== 'live') {
+    console.log(`Sandbox mode: Printful order ${order.id} left as draft`);
+    return order;
+  }
+
   // Auto-confirm so it goes straight to fulfillment
   const confirmRes = await fetch(`${PRINTFUL_API}/orders/${order.id}/confirm`, {
     method: 'POST',
@@ -238,7 +302,7 @@ export async function createPrintfulOrder(
 
   const confirmData = await confirmRes.json().catch(() => ({}));
   if (!confirmRes.ok || confirmData.code >= 400) {
-    throw new Error(`Printful confirm error: ${JSON.stringify(confirmData)}`);
+    throw new Error(`Printful draft order ${order.id} was created but not confirmed: ${JSON.stringify(confirmData)}`);
   }
 
   return order;

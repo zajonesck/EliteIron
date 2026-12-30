@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { CartItem } from '@/lib/cart';
-import { getPrintfulRates } from '@/lib/printful';
+import { getPrintfulRates, priceCartItems } from '@/lib/printful';
 import type { ShippingAddress } from '@/lib/printful';
 
 export async function POST(req: NextRequest) {
@@ -14,7 +14,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Incomplete address' }, { status: 400 });
     }
 
-    const rates = await getPrintfulRates(items, address);
+    const priced = await priceCartItems(items);
+    const rates = await getPrintfulRates(priced, address);
     return NextResponse.json(rates);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
