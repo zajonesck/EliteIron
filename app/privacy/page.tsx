@@ -25,7 +25,7 @@ export default function PrivacyPage() {
             <p>
               Elite Iron Sports Performance (&quot;Elite Iron&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) is committed to protecting your privacy.
               This policy explains what information we collect when you use our website at{' '}
-              <span className="text-white">elite-iron.vercel.app</span>, how we use it, and your rights regarding that information.
+              <span className="text-white">eliteironsp.com</span>, how we use it, and your rights regarding that information.
             </p>
           </div>
 

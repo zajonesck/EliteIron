@@ -3,11 +3,13 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, CheckCircle, Award } from 'lucide-react';
 import JamesPhoto from './JamesPhoto';
+import { OPEN_GRAPH } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'About | Elite Iron Sports Performance',
   description: 'Meet James Townsend and the Elite Iron team — Suwanee, GA\'s premier strength coaches. IPF-certified, world-class powerlifting and athletic development.',
   openGraph: {
+    ...OPEN_GRAPH,
     title: 'About Elite Iron Sports Performance',
     description: 'Meet the coaches behind Suwanee, GA\'s premier strength and powerlifting facility.',
   },

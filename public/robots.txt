@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://elite-iron.vercel.app/sitemap.xml
+Sitemap: https://eliteironsp.com/sitemap.xml

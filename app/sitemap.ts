@@ -1,13 +1,17 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
+import { getStoreProducts } from '@/lib/printful';
+import { SITE_URL } from '@/lib/site';
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const base = 'https://elite-iron.vercel.app';
-  return [
-    { url: base, lastModified: new Date(), priority: 1.0 },
-    { url: `${base}/about`, lastModified: new Date(), priority: 0.9 },
-    { url: `${base}/coaching`, lastModified: new Date(), priority: 0.9 },
-    { url: `${base}/contact`, lastModified: new Date(), priority: 0.8 },
-    { url: `${base}/store`, lastModified: new Date(), priority: 0.7 },
-    { url: `${base}/waiver`, lastModified: new Date(), priority: 0.5 },
-  ];
+// The waiver is left out because it's marked noindex
+const PAGES = ['', '/about', '/coaching', '/contact', '/store', '/privacy'];
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const pages = PAGES.map(path => ({ url: `${SITE_URL}${path}` }));
+  try {
+    const products = await getStoreProducts();
+    return [...pages, ...products.map(p => ({ url: `${SITE_URL}/store/${p.id}` }))];
+  } catch (err) {
+    console.error('Sitemap: could not load products', err);
+    return pages;
+  }
 }

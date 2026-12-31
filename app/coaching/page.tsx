@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, CheckCircle, Users, Dumbbell, Target, Clock, Zap, Globe } from 'lucide-react';
+import { OPEN_GRAPH } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Coaching & Services | Elite Iron Sports Performance',
   description: 'Strength training, powerlifting coaching, small group training, and online programming in Suwanee, GA. Expert coaching for all levels.',
   openGraph: {
+    ...OPEN_GRAPH,
     title: 'Coaching & Services | Elite Iron Sports Performance',
     description: 'Expert strength and powerlifting coaching in Suwanee, GA. Small group training, S&C programming, and online coaching available.',
   },

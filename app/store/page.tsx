@@ -3,11 +3,13 @@ import Link from 'next/link';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { getStoreProducts } from '@/lib/printful';
 import StoreGrid from './StoreGrid';
+import { OPEN_GRAPH } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Store | Elite Iron Sports Performance',
   description: 'Shop Elite Iron gear — hoodies, shirts, hats, and more. Represent your gym.',
   openGraph: {
+    ...OPEN_GRAPH,
     title: 'Elite Iron Store',
     description: 'Shop Elite Iron Sports Performance apparel and gear.',
   },
